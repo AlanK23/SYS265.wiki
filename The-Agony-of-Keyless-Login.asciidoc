@@ -1,0 +1,484 @@
+MAKE SURE YOU USE THE OLD KEY SYSTEM, THE NEW ONE WILL MESS YOUR STUFF UP!!!!!
+
+= Git & SSH Hardening - Complete Instructions
+:toc:
+:toclevels: 3
+:sectnums:
+
+== Part 1: Git Setup
+
+=== Docker01 - Initial Git Setup
+
+==== Install Git
+[source,bash]
+----
+sudo apt-get update && sudo apt-get install git
+----
+
+==== Clone Repository
+[source,bash]
+----
+git clone https://github.com/AlanK23/SYS265.git
+cd SYS265
+----
+
+==== Create Directory Structure
+[source,bash]
+----
+mkdir -p config/
+echo "sample config" > config/sample.txt
+----
+
+==== Add, Commit, and Push
+[source,bash]
+----
+git add .
+git commit -m "Initial configuration commit"
+git config user.email "your-email@example.com"
+git config user.name "AlanK23"
+git push
+----
+
+==== Delete and Recover File
+[source,bash]
+----
+rm config/sample.txt
+git checkout config/sample.txt
+----
+
+=== Troubleshooting Git Push Issues
+
+==== Issue: 403 Permission Denied Error
+
+[WARNING]
+====
+Error message: `fatal: unable to access 'https://github.com/AlanK23/SYS265.git/': The requested URL returned error: 403`
+====
+
+===== Solution 1: Use Personal Access Token
+[source,bash]
+----
+git config user.name "AlanK23"
+git config user.email "your-email@example.com"
+git push
+----
+
+When prompted for password, use a personal access token from https://github.com/settings/tokens
+
+===== Solution 2: Clear Cached Credentials
+[source,bash]
+----
+git credential-cache exit
+rm ~/.git-credentials
+----
+
+===== Solution 3: Verify Remote URL
+[source,bash]
+----
+git remote -v
+----
+
+Should output:
+[source]
+----
+origin  https://github.com/AlanK23/SYS265.git (fetch)
+origin  https://github.com/AlanK23/SYS265.git (push)
+----
+
+===== Solution 4: Verify Repository Ownership
+[source,bash]
+----
+curl https://api.github.com/repos/AlanK23/SYS265
+----
+
+Look for `"owner"` field - should say `"login": "AlanK23"`
+
+=== Windows (mgmt01) - Git Setup
+
+==== Install Git on Windows
+
+. Download 64-bit Git from https://git-scm.com
+. Run installer with all default settings
+
+==== Open Git Bash
+
+Search for "Git Bash" in Windows and open it.
+
+==== Clone Repository
+[source,bash]
+----
+git clone https://github.com/AlanK23/SYS265.git
+cd SYS265
+----
+
+==== Create Directory and File with Hostname
+[source,bash]
+----
+mkdir mgmt01
+echo "$(hostname)" > mgmt01/README.md
+----
+
+==== Add, Commit, and Push
+[source,bash]
+----
+git add .
+git commit -m "Added mgmt01 config"
+git push
+----
+
+==== Fix Hostname in README
+[source,bash]
+----
+echo "$(hostname)" > mgmt01/README.md
+git add mgmt01/README.md
+git commit -m "oops"
+git push
+----
+
+=== Docker01 - Synchronize with Remote
+
+==== Pull Latest Changes
+[source,bash]
+----
+cd ~/SYS265
+git pull
+----
+
+---
+
+== Part 2: SSH Hardening
+
+=== Web01 - SSH Key Generation
+
+==== Install Git
+[source,bash]
+----
+sudo apt-get update && sudo apt-get install git
+----
+
+==== Clone Repository
+[source,bash]
+----
+git clone https://github.com/AlanK23/SYS265.git
+cd SYS265
+----
+
+==== Create Directory Structure
+[source,bash]
+----
+mkdir -p ssh-config scripts
+----
+
+==== Generate RSA Keypair
+[source,bash]
+----
+ssh-keygen -t rsa -N "" -f ~/.ssh/id_rsa
+----
+
+[NOTE]
+====
+If key already exists and you want to overwrite:
+[source,bash]
+----
+rm ~/.ssh/id_rsa*
+ssh-keygen -t rsa -N "" -f ~/.ssh/id_rsa
+----
+====
+
+==== Copy Public Key to Repository
+[source,bash]
+----
+cp ~/.ssh/id_rsa.pub ssh-config/
+----
+
+==== Verify File Exists
+[source,bash]
+----
+ls -la ssh-config/
+cat ssh-config/id_rsa.pub
+----
+
+==== Add, Commit, and Push
+[source,bash]
+----
+git add ssh-config/
+git commit -m "Added web01 public key"
+git push
+----
+
+=== Troubleshooting SSH Key and Git Issues
+
+==== Issue: Files Not Committed to Repository
+
+===== Check Git Log
+[source,bash]
+----
+git log
+----
+
+Should show your commit. If not, files weren't committed properly.
+
+===== Check Status
+[source,bash]
+----
+git status
+----
+
+If files show as untracked:
+[source,bash]
+----
+git add .
+git commit -m "Added ssh-config with public key"
+git push
+----
+
+==== Issue: Directory Not Found
+
+===== Verify Files Exist on Web01
+[source,bash]
+----
+find . -type f
+ls -la
+----
+
+===== Create Directory and Copy Files
+[source,bash]
+----
+mkdir -p ssh-config
+cp ~/.ssh/id_rsa.pub ssh-config/
+git add ssh-config/
+git commit -m "Added ssh-config with public key"
+git push
+----
+
+==== Issue: Files Don't Appear After Git Pull
+
+===== Verify Remote Configuration
+[source,bash]
+----
+git remote -v
+----
+
+===== Force Synchronization
+[source,bash]
+----
+git fetch origin
+git reset --hard origin/main
+----
+
+===== Check Files in Commit
+[source,bash]
+----
+git ls-tree -r HEAD
+----
+
+=== Docker01 - Setup SSH Access
+
+==== Pull Latest Changes
+[source,bash]
+----
+cd ~/SYS265
+git pull
+----
+
+==== Verify SSH Config Exists
+[source,bash]
+----
+ls -la ssh-config/
+cat ssh-config/id_rsa.pub
+----
+
+==== Create Manual Test User
+[source,bash]
+----
+sudo useradd -m SYS265
+sudo mkdir -p /home/SYS265/.ssh
+sudo cp ssh-config/id_rsa.pub /home/SYS265/.ssh/authorized_keys
+sudo chmod 700 /home/SYS265/.ssh
+sudo chmod 600 /home/SYS265/.ssh/authorized_keys
+sudo chown -R SYS265:SYS265 /home/SYS265/.ssh
+----
+
+=== Web01 - Test Passwordless SSH Login
+
+==== Test Login to Docker01
+[source,bash]
+----
+ssh -i ~/.ssh/id_rsa SYS265@docker01
+----
+
+===== Troubleshooting SSH Connection
+
+====== Issue: Hostname Not Resolved
+
+[source,bash]
+----
+ping docker01
+----
+
+If it doesn't resolve, find the IP address on docker01:
+[source,bash]
+----
+hostname -I
+----
+
+Then use IP directly:
+[source,bash]
+----
+ssh -i ~/.ssh/id_rsa SYS265@192.168.x.x
+----
+
+Add to /etc/hosts on web01:
+[source,bash]
+----
+sudo nano /etc/hosts
+----
+
+Add line:
+[source]
+----
+192.168.1.x docker01
+----
+
+Save: Ctrl+O, Enter, Ctrl+X
+
+====== Issue: Permission Denied (publickey)
+
+Verify permissions on docker01:
+[source,bash]
+----
+ls -la /home/SYS265/.ssh/authorized_keys
+----
+
+Should show: `-rw------- 1 SYS265 SYS265`
+
+If wrong, fix:
+[source,bash]
+----
+sudo chmod 600 /home/SYS265/.ssh/authorized_keys
+sudo chmod 700 /home/SYS265/.ssh
+sudo chown -R SYS265:SYS265 /home/SYS265/.ssh
+----
+
+Verify private key permissions on web01:
+[source,bash]
+----
+ls -la ~/.ssh/id_rsa
+----
+
+Should show: `-rw------- 1 alan alan`
+
+If wrong:
+[source,bash]
+----
+chmod 600 ~/.ssh/id_rsa
+chmod 700 ~/.ssh
+----
+
+====== Issue: SSH Config Not Found
+
+On docker01, verify ssh-config exists:
+[source,bash]
+----
+ls -la ssh-config/
+----
+
+If not, pull from GitHub:
+[source,bash]
+----
+cd ~/SYS265
+git pull
+ls -la ssh-config/
+----
+
+=== Web01 - Create Automation Script
+
+==== Create secure-ssh.sh
+[source,bash]
+----
+cd ~/SYS265
+cat > scripts/secure-ssh.sh << 'EOF'
+#!/bin/bash
+username=$1
+
+if [ -z "$username" ]; then
+    echo "Usage: ./secure-ssh.sh username"
+    exit 1
+fi
+
+sudo useradd -m $username
+sudo mkdir -p /home/$username/.ssh
+sudo cp ~/.ssh/id_rsa.pub /home/$username/.ssh/authorized_keys
+sudo chmod 700 /home/$username/.ssh
+sudo chmod 600 /home/$username/.ssh/authorized_keys
+sudo chown -R $username:$username /home/$username/.ssh
+echo "User $username created with passwordless SSH login"
+EOF
+chmod +x scripts/secure-ssh.sh
+----
+
+==== Verify Script
+[source,bash]
+----
+cat scripts/secure-ssh.sh
+----
+
+==== Add, Commit, and Push
+[source,bash]
+----
+git add scripts/secure-ssh.sh
+git commit -m "Added secure-ssh.sh automation script"
+git push
+----
+
+=== Docker01 - Test Automation Script
+
+==== Pull and Run Script
+[source,bash]
+----
+cd ~/SYS265
+git pull
+cat scripts/secure-ssh.sh
+./scripts/secure-ssh.sh alan
+----
+
+=== Web01 - Final Verification
+
+==== Test Passwordless Login as Alan
+[source,bash]
+----
+ssh -i ~/.ssh/id_rsa alan@docker01
+----
+
+=== Troubleshooting Script Execution
+
+==== Issue: Permission Denied
+
+===== Make Script Executable
+[source,bash]
+----
+chmod +x scripts/secure-ssh.sh
+----
+
+==== Issue: Sudo Requires TTY
+
+===== Configure Sudoers for Passwordless Execution
+[source,bash]
+----
+sudo visudo
+----
+
+Add at end of file:
+[source]
+----
+alan ALL=(ALL) NOPASSWD: /usr/sbin/useradd, /bin/mkdir, /bin/cp, /bin/chmod, /bin/chown
+----
+
+Save and exit.
+
+---
+
+
+=== GitHub Links
+
+* **Secure SSH Script:** https://github.com/AlanK23/SYS265/blob/main/scripts/secure-ssh.sh
