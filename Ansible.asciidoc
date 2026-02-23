@@ -1,0 +1,308 @@
+= Ansible Lab Documentation
+:author: alan
+:date: February 23, 2026
+:doctype: article
+:toc: left
+:toclevels: 3
+:icons: font
+:source-highlighter: highlight.js
+:hardbreaks-option:
+
+____
+Deliverables 7 & 8 — Role Deployment & Windows Software Playbook +
+Date: February 23, 2026
+____
+
+---
+
+== 1. Lab Environment
+
+[cols="1,2", options="header"]
+|===
+| Parameter | Value
+
+| Management IP
+| 10.0.5.10
+
+| Ansible Controller
+| ansible01-alan — 10.0.5.91
+
+| Target Host
+| ansible02-alan — 10.0.5.92
+
+| Operating System
+| Rocky Linux 9.5
+
+| Webmin Version
+| 2.021
+
+| Ansible User
+| deployer
+|===
+
+---
+
+== 2. Deliverable 7 — Deploy Apache Role to ansible02-alan
+
+=== 2.1 Problem: Ansible Not Installed
+
+Upon logging into `ansible01-alan`, the `~/ansible` directory did not exist and `ansible-galaxy` was not found. Ansible was installed using the following commands:
+
+[source,bash]
+----
+sudo dnf install -y epel-release
+sudo dnf install -y ansible
+----
+
+=== 2.2 Setup Working Directory
+
+The Ansible working directory and required configuration files were created:
+
+[source,bash]
+----
+mkdir ~/ansible && cd ~/ansible
+----
+
+.ansible.cfg
+[source,ini]
+----
+[defaults]
+inventory = ~/ansible/inventory
+remote_user = deployer
+host_key_checking = False
+roles_path = ~/ansible/roles
+----
+
+.inventory
+[source,ini]
+----
+[webservers]
+ansible02-alan ansible_host=10.0.5.92 ansible_user=deployer
+----
+
+=== 2.3 SSH Key Setup
+
+SSH key authentication was configured from `ansible01-alan` to `ansible02-alan`:
+
+[source,bash]
+----
+ssh-keygen -t rsa -N "" -f ~/.ssh/id_rsa
+ssh-copy-id deployer@10.0.5.92
+----
+
+=== 2.4 Apache Role Creation
+
+The Apache role was initialized and task file written:
+
+[source,bash]
+----
+mkdir -p ~/ansible/roles
+ansible-galaxy init roles/apache
+----
+
+.roles/apache/tasks/main.yml
+[source,yaml]
+----
+- name: Install Apache
+  ansible.builtin.dnf:
+    name: httpd
+    state: present
+
+- name: Start and enable Apache
+  ansible.builtin.service:
+    name: httpd
+    state: started
+    enabled: true
+----
+
+=== 2.5 Playbook — deploy_apache.yml
+
+[source,yaml]
+----
+---
+- name: Deploy Apache Role to ansible02-alan
+  hosts: ansible02-alan
+  become: true
+  roles:
+    - apache
+----
+
+=== 2.6 Execution & Results
+
+[source,bash]
+----
+ansible-playbook ~/ansible/deploy_apache.yml
+----
+
+.PLAY RECAP
+[source]
+----
+PLAY [Deploy Apache Role to ansible02-alan] ************************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [ansible02-alan]
+
+TASK [apache : Install Apache] *************************************************
+changed: [ansible02-alan]
+
+TASK [apache : Start and enable Apache] ****************************************
+changed: [ansible02-alan]
+
+PLAY RECAP *********************************************************************
+ansible02-alan   : ok=3   changed=2   unreachable=0   failed=0   skipped=0   rescued=0   ignored=0
+----
+
+[cols="1,1,1,1,1,1,1", options="header"]
+|===
+| Host | ok | changed | unreachable | failed | skipped | rescued
+
+| ansible02-alan
+| 3
+| 2
+| 0
+| *0*
+| 0
+| 0
+|===
+
+NOTE: Result: *SUCCESS* — Apache installed and started on ansible02-alan with `failed=0`.
+
+---
+
+== 3. Deliverable 8 — Remote Service Verification
+
+Apache service functionality was verified from `ansible01-alan` (remote client perspective) using curl:
+
+[source,bash]
+----
+curl http://10.0.5.92
+----
+
+The command returned the default Apache welcome page HTML, confirming the `httpd` service was running and accessible over the network on port 80.
+
+If firewall issues were encountered, the following commands resolved them on `ansible02-alan`:
+
+[source,bash]
+----
+sudo firewall-cmd --add-service=http --permanent
+sudo firewall-cmd --reload
+----
+
+---
+
+== 4. Windows Software Playbook — windows_software.yml
+
+=== 4.1 Overview
+
+A new playbook was constructed to install software on Windows hosts using the `win_chocolatey` module — a Windows package manager similar to `apt-get` or `yum`. This playbook uses built-in Ansible functionality rather than a downloaded role.
+
+=== 4.2 pywinrm Dependency
+
+The `pywinrm` Python module is required for Ansible to communicate with Windows hosts over WinRM:
+
+[source,bash]
+----
+pip3 install pywinrm --user
+----
+
+Verify installation:
+
+[source,bash]
+----
+python3 -c "import winrm; print('winrm OK')"
+----
+
+=== 4.3 Inventory Configuration
+
+The Windows host was added to the inventory with WinRM connection parameters on a *single line*:
+
+[source,ini]
+----
+[webservers]
+ansible02-alan ansible_host=10.0.5.92 ansible_user=deployer
+
+[windows]
+winhost ansible_host=10.0.5.XX ansible_user=Administrator ansible_password=YOUR_PASSWORD ansible_connection=winrm ansible_winrm_transport=basic ansible_winrm_server_cert_validation=ignore
+----
+
+WARNING: All Windows host variables must be on a single line. Placing them on separate lines causes Ansible to treat each variable as a separate hostname.
+
+=== 4.4 Playbook — windows_software.yml
+
+[source,yaml]
+----
+---
+- name: Install Windows Software via Chocolatey
+  hosts: windows
+  become: false
+
+  tasks:
+    - name: Install Google Chrome
+      win_chocolatey:
+        name: googlechrome
+        state: present
+
+    - name: Install VLC Media Player
+      win_chocolatey:
+        name: vlc
+        state: present
+
+    - name: Install Notepad++
+      win_chocolatey:
+        name: notepadplusplus
+        state: present
+
+    - name: Install 7-Zip
+      win_chocolatey:
+        name: 7zip
+        state: present
+
+    - name: Install Adobe Reader
+      win_chocolatey:
+        name: adobereader
+        state: present
+----
+
+=== 4.5 Execution
+
+[source,bash]
+----
+ansible-playbook ~/ansible/windows_software.yml
+----
+
+---
+
+== 5. Troubleshooting Summary
+
+[cols="2,3", options="header"]
+|===
+| Issue | Resolution
+
+| `~/ansible` not found
+| Created directory with `mkdir ~/ansible`
+
+| `ansible-galaxy` not found
+| Installed Ansible via `dnf` with EPEL repo
+
+| YAML syntax error in main.yml
+| Rewrote file using `cat` heredoc to avoid duplicate `---` markers
+
+| `ansible1` hostname not resolvable
+| Updated inventory to use `ansible02-alan` with correct IP `10.0.5.92`
+
+| No hosts matched in playbook
+| Updated `hosts:` field in playbook to match inventory hostname
+
+| SSH Permission denied
+| Generated SSH keys and used `ssh-copy-id` to `ansible02-alan`
+
+| `winrm` module not found
+| Installed `pywinrm` with `pip3 install pywinrm --user`
+
+| Windows vars treated as hostnames
+| Placed all host vars on a single line in inventory
+|===
+
+---
+
+_Generated: February 23, 2026_
